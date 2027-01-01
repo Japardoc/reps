@@ -1,5 +1,6 @@
 package dualfish;
 
+import com.google.gson.*;
 import java.io.*;
 import java.math.BigDecimal;
 import java.net.URI;
@@ -16,6 +17,7 @@ import net.minecraft.world.scores.*;
 public class Tracker {
     private static final HttpClient HTTP = HttpClient.newHttpClient();
     private static BigDecimal lastMoney, lastScales;
+    private static int tokens;
     private static String lastCatch = "";
     private static long lastTime, waitingUntil;
 
@@ -26,7 +28,7 @@ public class Tracker {
 
         if ((lower.contains("dualtoken") || lower.contains("dual token")) && !text.contains(":")) {
             String me = Minecraft.getInstance().getUser().getName().toLowerCase();
-            if (lower.contains("you") || lower.contains(me)) send("🪙 " + text, true);
+            if (lower.contains("you") || lower.contains(me)) { tokens++; send(card("DualToken!", "**" + text + "**\nThis session: " + tokens), true); }
         }
 
         if (text.startsWith("CAUGHT!")) {
@@ -46,10 +48,33 @@ public class Tracker {
         // wait a moment so the sidebar has updated
         CompletableFuture.delayedExecutor(1, TimeUnit.SECONDS).execute(() -> Minecraft.getInstance().execute(() -> {
             BigDecimal money = sidebar("Money:"), scales = sidebar("Scales:");
-            send("🎣 " + fish + "\n💰 " + show(money, lastMoney) + "\n⚓ " + show(scales, lastScales) + " scales", false);
+            String[] part = fish.split("\\s*[•▪·∙⋅・]\\s*", 2);
+            String body = "**➜ Profile :**\n> Username : " + Minecraft.getInstance().getUser().getName()
+                + "\n\n**➜ Stats :**\n> Level : " + plain(sidebar("Level:"))
+                + "\n> Mined : " + plain(sidebar("Mined:"))
+                + "\n> Money : " + show(money, lastMoney)
+                + "\n> Credits : " + plain(sidebar("Credits:"))
+                + "\n> Scales : " + show(scales, lastScales)
+                + "\n> DualTokens (this session) : " + tokens
+                + "\n\n**➜ Caught :**\n> Name : " + part[0]
+                + (part.length > 1 ? "\n> Size / Weight : " + part[1] : "");
+            send(card("DualMines | Fishing", body), false);
             if (money != null) lastMoney = money;
             if (scales != null) lastScales = scales;
         }));
+    }
+
+    private static String plain(BigDecimal n) { return n == null ? "not found" : n.toPlainString(); }
+
+    private static JsonObject card(String title, String body) {
+        JsonObject e = new JsonObject(), footer = new JsonObject();
+        e.addProperty("title", title);
+        e.addProperty("description", body);
+        e.addProperty("color", 0x2ECCFA);
+        footer.addProperty("text", "play.dualmines.net");
+        e.add("footer", footer);
+        e.addProperty("timestamp", java.time.Instant.now().toString());
+        return e;
     }
 
     private static String show(BigDecimal now, BigDecimal before) {
@@ -77,7 +102,7 @@ public class Tracker {
         return null;
     }
 
-    private static void send(String message, boolean ping) {
+    private static void send(JsonObject embed, boolean ping) {
         try {
             Path file = FabricLoader.getInstance().getConfigDir().resolve("dualfish.properties");
             if (!Files.exists(file)) Files.writeString(file, "webhook=\nuserId=\npingEveryCatch=false\n");
@@ -85,9 +110,13 @@ public class Tracker {
             try (Reader r = Files.newBufferedReader(file)) { c.load(r); }
             String url = c.getProperty("webhook", "").trim();
             if (url.isEmpty()) return;
+            JsonObject msg = new JsonObject();
             if (ping || Boolean.parseBoolean(c.getProperty("pingEveryCatch")))
-                message = "<@" + c.getProperty("userId", "").trim() + "> " + message;
-            String json = "{\"content\":\"" + message.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n") + "\"}";
+                msg.addProperty("content", "<@" + c.getProperty("userId", "").trim() + ">");
+            JsonArray embeds = new JsonArray();
+            embeds.add(embed);
+            msg.add("embeds", embeds);
+            String json = msg.toString();
             HTTP.sendAsync(HttpRequest.newBuilder(URI.create(url))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(json)).build(), HttpResponse.BodyHandlers.discarding());
