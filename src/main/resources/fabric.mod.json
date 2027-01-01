@@ -1,0 +1,2 @@
+{"schemaVersion":1,"id":"dualfish","version":"1.0.0","name":"DualFish Webhook","environment":"client",
+"mixins":["dualfish.mixins.json"],"depends":{"fabricloader":">=0.19.5","minecraft":">=26.3"}}

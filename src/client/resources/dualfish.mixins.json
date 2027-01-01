@@ -1,0 +1,1 @@
+{"required":true,"package":"dualfish.mixin","compatibilityLevel":"JAVA_25","client":["PacketMixin"],"injectors":{"defaultRequire":1}}
